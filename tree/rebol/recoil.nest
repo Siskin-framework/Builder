@@ -1,0 +1,184 @@
+;-    .-.                                                                       
+;-   /'v'\   RECOIL Builder project file                                        
+;-  (/uOu\)  Based on Siskin-Builder                                            
+;-===="="=======================================================================
+nest:   %Rebol/make/rebol3.nest
+
+version: 0.1.0
+
+make-recoil: [
+	product:  Recoil
+	;version:  0.1.0 ; internal Rebol version will be reported
+	
+	strip:    on
+	compiler: gcc
+
+	#if Windows? [upx: on ]
+	#if Posix?   [upx: off]
+	#if BSD?     [compiler: clang]
+
+	;output:   %../recoil/
+
+	:include-mezz-ansi
+	:include-codec-ico
+	:include-codec-zip
+	:include-prot-https
+	:common
+	:common-host
+
+	; No additional mezz files needed; compiler source files are embedded as boot-host-files.
+	mezz-lib-files: []
+	boot-host-files: [
+		%../../Recoil/recoil-do.reb
+	]
+
+	;#if Windows? [resource: %Recoil/recoil.rc] ; optional, can be omitted for now
+
+	define: REB_EXE
+	define: RAW_MAIN_ARGS
+	define: CUSTOM_STARTUP
+	file: %os/host-main.c
+	do %make/pre-make.r3 "$NEST_SPEC"
+]
+make-recoil-x86:   [:make-recoil :arch-x86 #if windows? [target: x86-win32]]
+make-recoil-x64:   [:make-recoil :arch-x64 #if windows? [target: x64-win32]]
+make-recoil-armv6: [:make-recoil :arch-armv6]
+make-recoil-armv7: [:make-recoil :arch-armv7]
+make-recoil-arm64: [:make-recoil :arch-arm64]
+
+#if Linux? [
+	cross-haiku-x86: [
+		compiler: %/tools/cross-tools-x86/bin/i586-pc-haiku-gcc
+		library:  %/system/lib/
+		flag: "--sysroot=/tools/cross-tools-x86/sysroot"
+		:target-haiku
+		:make-recoil-x86
+	]
+	cross-haiku-x64: [
+		compiler: %/tools/cross-tools-x86_64/bin/x86_64-unknown-haiku-gcc
+		library:  %/system/lib/
+		flag: "--sysroot=/tools/cross-tools-x86_64/sysroot"
+		:target-haiku
+		:make-recoil-x64
+	]
+]
+
+eggs: only [
+	; No preprocessing step needed
+	#if Windows? [
+		"Recoil x86" [
+			name:     %recoil-windows-x86
+			:target-windows
+			:make-recoil-x86
+		]
+		"Recoil x86_64" [
+			name:     %recoil-windows-x86_64
+			:target-windows
+			:make-recoil-x64
+		]
+	]
+	#if Linux? [
+		"Recoil x86" [
+			name:     %recoil-linux-x86
+			:target-linux
+			:make-recoil-x86
+		]
+		"Recoil x86_64" [
+			name:     %recoil-linux-x86_64
+			:target-linux
+			:make-recoil-x64
+		]
+		"Recoil armv6" [
+			name:     %recoil-linux-armv6
+			:target-linux
+			:make-recoil-armv6
+		]
+		"Recoil armv7" [
+			name:     %recoil-linux-armv7
+			:target-linux
+			:make-recoil-armv7
+		]
+		"Recoil aarch64" [
+			name:     %recoil-linux-aarch64
+			:target-linux
+			:make-recoil-arm64
+		]
+
+		;-- Haiku cross-compilation from a Docker image..     
+		;@@ https://hub.docker.com/r/haiku/cross-compiler/tags
+		;@@ docker.io/oldes/rebol-dev:haiku-x86
+		"Cross-compile Recoil for Haiku x86" [
+			name:     %recoil-haiku-x86
+			:cross-haiku-x86
+		]
+		;@@ docker.io/oldes/rebol-dev:haiku-x64
+		"Cross-compile Recoil for Haiku x86_64" [
+			name:     %recoil-haiku-x86_64
+			:cross-haiku-x64
+		]
+	]
+	#if macOS? [
+		"Recoil x86" [
+			name:     %recoil-macos-x86
+			:target-macos
+			:make-recoil-x86
+		]
+		"Recoil x86_64" [
+			name:     %recoil-macos-x86_64
+			:target-macos
+			:make-recoil-x64
+		]
+		"Recoil aarch64" [
+			name:     %recoil-macos-aarch64
+			:target-macos
+			:make-recoil-arm64
+		]
+	]
+	#if OpenBSD? [
+		"Recoil x86_64" [
+			name:     %recoil-openbsd-x86_64
+			:target-openbsd
+			:make-recoil-x64
+		]
+	]
+	#if FreeBSD? [
+		"Recoil x86_64" [
+			name:     %recoil-freebsd-x86_64
+			:target-freebsd
+			:make-recoil-x64
+		]
+	]
+	#if NetBSD? [
+		"Recoil x86_64" [
+			name:     %recoil-netbsd-x86_64
+			:target-netbsd
+			:make-recoil-x64
+		]
+	]
+	#if DragonFlyBSD? [
+		"Recoil x86_64" [
+			name:     %recoil-dragonflybsd-x86_64
+			:target-dragonflybsd
+			:make-recoil-x64
+		]
+	]
+	#if Haiku? [
+		"Recoil x86" [
+			name:     %recoil-haiku-x86
+			:target-haiku
+			:make-recoil-x86
+		]
+		"Recoil x86_64" [
+			name:     %recoil-haiku-x86_64
+			:target-haiku
+			:make-recoil-x64
+		]
+	]
+	#if Turris? [
+		"Recoil armv7" [
+			name:     %recoil-turris-armv7
+			:target-turris
+			:make-recoil-armv7
+		]
+	]
+]
