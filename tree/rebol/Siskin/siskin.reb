@@ -2,7 +2,7 @@ Rebol [
 	Title:  "Siskin Builder - core"
 	Type:    module
 	Name:    siskin
-	Version: 0.23.4   ;; keep in sync with `siskin-version` below!
+	Version: 0.23.5   ;; keep in sync with `siskin-version` below!
 	Author: "Oldes"
 	
 	exports: [
@@ -22,7 +22,7 @@ Rebol [
 		expand-env
 	]
 ]
-siskin-version: 0.23.4
+siskin-version: 0.23.5
 ;? system
 banner: does [next rejoin [{
 ^[[0;33m═╗
@@ -439,7 +439,7 @@ do-strip: closure/with [spec [map!] file [file!]][
 ] :nest-context
 
 do-upx: closure/with [file [file!]][
-	if no-upx? [
+	if any [no-upx? debug?] [
 		print-info "UPX compression skipped!"
 		exit
 	]

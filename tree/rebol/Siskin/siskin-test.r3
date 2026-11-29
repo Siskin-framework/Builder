@@ -1023,4 +1023,22 @@ asan-spec: does [make map! reduce ['compiler 'gcc 'cflags copy "" 'lflags copy "
 	all [empty? m/cflags none? m/sanitize]
 ]
 
+
+;;=============================================================================
+group "UPX"
+;;=============================================================================
+
+upx-called?: func [debug [logic!] /local orig called][
+	called: false
+	orig: :siskin/locate-tool
+	siskin/locate-tool: func [tool arch /required][called: true none]
+	siskin/debug?: debug
+	try [siskin/do-upx %no-such-file]
+	siskin/debug?: off
+	siskin/locate-tool: :orig
+	called
+]
+--test-- "do-upx skipped in the debug build" [any [not upx-called? on  "UPX was invoked"]]
+--test-- "do-upx used in the release build"  [any [upx-called? off     "UPX was not invoked"]]
+
 summary
