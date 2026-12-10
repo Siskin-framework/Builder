@@ -1057,4 +1057,20 @@ rspec: make map! reduce ['objects %/c/tmp/obj/ 'resource %make/r3.rc 'rflags ""]
 --test-- "windres input path is local" [
 	has? siskin/form-windres-cmd rspec %/c/bin/windres.exe %/x.o ajoin [" " siskin/to-local-file %make/r3.rc " -O coff"]
 ]
+found-or-none?: func [tool arch /local f][
+	f: siskin/locate-tool/required tool arch
+	any [
+		none? f
+		'file = exists? f
+		ajoin ["got non-existing " mold f]
+	]
+]
+--test-- "locate-tool/required: llvm-windres exists or none" [found-or-none? 'llvm-windres 'x64]
+--test-- "locate-tool/required: windres exists or none"      [found-or-none? 'windres 'x64]
+--test-- "locate-tool/required: missing tool is none" [
+	none? siskin/locate-tool/required 'siskin-no-such-tool 'x64
+]
+--test-- "locate-tool: missing tool falls back to its name" [
+	is? siskin/locate-tool 'siskin-no-such-tool 'x64 %siskin-no-such-tool
+]
 summary

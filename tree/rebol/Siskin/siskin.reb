@@ -1856,10 +1856,17 @@ build: function/with [
 
 	;- compile resource file if needed
 	if file? spec/resource [
-		target: resource-object spec
-		windres: locate-tool 'windres none
-		eval-cmd/vvv form-windres-cmd spec windres target
-		store-object spec/objects/objects.txt target
+		unless all [
+			target: resource-object spec
+			windres: any [
+				all [spec/compiler = 'clang  locate-tool/required 'llvm-windres spec/arch]
+				locate-tool 'windres spec/arch
+			]
+			eval-cmd/vvv form-windres-cmd spec windres target
+			store-object spec/objects/objects.txt target
+		][
+			sys/log/error ["Resource file not compiled:" as-red resource-object]
+		]
 	]
 
 	archive-only?: find spec/lflags "-archive-only"
@@ -3436,6 +3443,24 @@ locate-tool: function/with [
 					x64 [ add-env-path tools: %$MINGW64/bin/ ]
 				]
 				;i686-w64-mingw32-gcc.exe
+			]
+		]
+		llvm-ar
+		llvm-ranlib
+		llvm-rc
+		llvm-windres [
+			env-paths-init
+			add-env-path tools: %$LLVM/bin/
+		]
+		windres
+		ar
+		ranlib [
+			env-paths-init
+			if windows? [
+				switch arch [
+					x86 [ add-env-path tools: %$MINGW32/bin/ ]
+					x64 [ add-env-path tools: %$MINGW64/bin/ ]
+				]
 			]
 		]
 		tcc [
