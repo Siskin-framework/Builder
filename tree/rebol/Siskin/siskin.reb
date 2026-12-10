@@ -1856,15 +1856,9 @@ build: function/with [
 
 	;- compile resource file if needed
 	if file? spec/resource [
-		target: rejoin [spec/objects second split-path spec/resource]
+		target: resource-object spec
 		windres: locate-tool 'windres none
-		eval-cmd/vvv rejoin [
-			to-local-file windres #" "
-			;" -v "
-			any [spec/rflags ""] #" "
-			to-local-file spec/resource
-			" -O coff -o " target
-		]
+		eval-cmd/vvv form-windres-cmd spec windres target
 		store-object spec/objects/objects.txt target
 	]
 
@@ -3838,4 +3832,25 @@ write-sh-pre-build: function [
 	sys/log/more 'SISKIN ["Generated:^[[33m" to-local-file file]
 	unless host-windows? [eval-cmd/v/force [{chmod +x } to-local-file file]]
 	file
+]
+
+resource-object: func [
+	"Returns the object file a resource compiles to"
+	spec [map!]
+][
+	join spec/objects join second split-path spec/resource %.o
+]
+
+form-windres-cmd: func [
+	"Forms the windres command which compiles the spec's resource"
+	spec    [map!]
+	windres [file!]
+	target  [file!]
+][
+	rejoin [
+		to-local-file windres #" "
+		any [spec/rflags ""] #" "
+		to-local-file spec/resource
+		" -O coff -o " to-local-file target
+	]
 ]

@@ -1041,4 +1041,20 @@ upx-called?: func [debug [logic!] /local orig called][
 --test-- "do-upx skipped in the debug build" [any [not upx-called? on  "UPX was invoked"]]
 --test-- "do-upx used in the release build"  [any [upx-called? off     "UPX was not invoked"]]
 
+
+;;=============================================================================
+group "Resource"
+;;=============================================================================
+
+rspec: make map! reduce ['objects %/c/tmp/obj/ 'resource %make/r3.rc 'rflags ""]
+--test-- "resource-object is in objects dir with .o" [
+	is? siskin/resource-object rspec %/c/tmp/obj/r3.rc.o
+]
+--test-- "windres output path is local" [
+	t: siskin/resource-object rspec
+	has? siskin/form-windres-cmd rspec %/c/bin/windres.exe t ajoin ["-o " siskin/to-local-file t]
+]
+--test-- "windres input path is local" [
+	has? siskin/form-windres-cmd rspec %/c/bin/windres.exe %/x.o ajoin [" " siskin/to-local-file %make/r3.rc " -O coff"]
+]
 summary
