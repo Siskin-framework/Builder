@@ -2,7 +2,7 @@ Rebol [
 	Title:  "Siskin Builder - core"
 	Type:    module
 	Name:    siskin
-	Version: 0.23.5   ;; keep in sync with `siskin-version` below!
+	Version: 0.23.6   ;; keep in sync with `siskin-version` below!
 	Author: "Oldes"
 	
 	exports: [
@@ -22,7 +22,7 @@ Rebol [
 		expand-env
 	]
 ]
-siskin-version: 0.23.5
+siskin-version: 0.23.6
 ;? system
 banner: does [next rejoin [{
 ^[[0;33m═╗
@@ -957,23 +957,35 @@ parse-nest: closure/with [
 	dest
 ] :nest-context
 
-print-eggs: closure/with [][
-	i: 0
+print-eggs: function [nest-spec][
+	i: w: 0
 	print as-yellow "^/Found eggs:"
-	clear target-names
+	target-names: clear []
+	;; first collect (to find max width)..
 	parse nest-spec/eggs [
 		any [
 			set name: string! set target: block! (
 				i: i + 1
-				append target-names name
-				print rejoin ["  " as-green i ":^-" name]
+				w: max w length? id: form select target 'name 
+				repend target-names [i id name]
 			)
 			| p: 1 skip (
-				print-error ["Unknown target rule at:" mold p]
+				print-error ["Unknown target rule at:" as-red mold p]
 			) 
 		]
 	]
-] :nest-context
+	;; then print...
+	foreach [i id name] target-names [
+		ind: append/dup clear "" #"-" w - length? id
+		print ajoin [
+			as-yellow pad/left i 3
+			": " as-green id SP
+			as-gray ind
+			as-gray "> "
+			name
+		]
+	]
+]
 
 parse-action: closure/with [
 	nest [file! block!]
@@ -1061,7 +1073,7 @@ do-nest: closure/with/extern [
 					sys/log/error 'SISKIN "No eggs in this nest!"
 					quit
 				] 
-				unless none? args [print-eggs]
+				unless none? args [print-eggs nest-spec]
 				args: ask as-green "^/Egg command: "
 				unless args [ quit ] ; CTRL+C
 				args: prepare-interactive args
@@ -1192,7 +1204,7 @@ do-nest: closure/with/extern [
 							]
 						]
 					)
-					| 'list    (print-eggs)
+					| 'list    (print-eggs nest-spec)
 					| 'version (print banner)           break
 					| 'help    (print help-options-int) break
 					| some options ; these options are for building, but they should not be listed as unknown
