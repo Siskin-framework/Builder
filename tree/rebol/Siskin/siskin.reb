@@ -1848,7 +1848,7 @@ build: function/with [
 			]
 			source: get-file-with-extensions    file [%.S %.s %.sx]
 		][
-			store-object spec/objects/objects.txt to-local-file source
+			store-object spec/objects/objects.txt source
 		][
 			print-error ["Assembly file not found: " mold file]
 		]
