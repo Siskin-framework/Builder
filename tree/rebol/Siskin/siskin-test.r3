@@ -1046,31 +1046,36 @@ upx-called?: func [debug [logic!] /local orig called][
 group "Resource"
 ;;=============================================================================
 
-rspec: make map! reduce ['objects %/c/tmp/obj/ 'resource %make/r3.rc 'rflags ""]
---test-- "resource-object is in objects dir with .o" [
-	is? siskin/resource-object rspec %/c/tmp/obj/r3.rc.o
-]
---test-- "windres output path is local" [
-	t: siskin/resource-object rspec
-	has? siskin/form-windres-cmd rspec %/c/bin/windres.exe t ajoin ["-o " siskin/to-local-file t]
-]
---test-- "windres input path is local" [
-	has? siskin/form-windres-cmd rspec %/c/bin/windres.exe %/x.o ajoin [" " siskin/to-local-file %make/r3.rc " -O coff"]
-]
-found-or-none?: func [tool arch /local f][
-	f: siskin/locate-tool/required tool arch
-	any [
-		none? f
-		'file = exists? f
-		ajoin ["got non-existing " mold f]
+rspec: make map! reduce ['objects %/c/tmp/obj/ 'resource %make/r3.rc 'rflags "" 'compiler 'gcc 'arch 'x64]
+--test-- "resource-object for windres" [is? siskin/resource-object rspec 'windres %/c/tmp/obj/r3.rc.o]
+--test-- "resource-object for llvm-rc" [is? siskin/resource-object rspec 'llvm-rc %/c/tmp/obj/r3.rc.res]
+
+--test-- "windres cmd uses local paths" [
+	t: siskin/resource-object rspec 'windres
+	out: siskin/form-resource-cmd rspec 'windres %/c/bin/windres.exe t
+	all [
+		true = has? out ajoin [" " siskin/to-local-file %make/r3.rc " -O coff"]
+		true = has? out ajoin ["-o " siskin/to-local-file t]
 	]
 ]
---test-- "locate-tool/required: llvm-windres exists or none" [found-or-none? 'llvm-windres 'x64]
---test-- "locate-tool/required: windres exists or none"      [found-or-none? 'windres 'x64]
---test-- "locate-tool/required: missing tool is none" [
-	none? siskin/locate-tool/required 'siskin-no-such-tool 'x64
+--test-- "llvm-rc cmd: /FO before the input" [
+	t: siskin/resource-object rspec 'llvm-rc
+	has? siskin/form-resource-cmd rspec 'llvm-rc %/c/bin/llvm-rc.exe t
+		ajoin ["/FO " siskin/to-local-file t " " siskin/to-local-file %make/r3.rc]
 ]
---test-- "locate-tool: missing tool falls back to its name" [
-	is? siskin/locate-tool 'siskin-no-such-tool 'x64 %siskin-no-such-tool
+--test-- "gcc always uses windres" [
+	rc: siskin/locate-resource-compiler rspec
+	all [rc/1 = 'windres  file? rc/2]
 ]
+--test-- "clang uses llvm-rc if found, else windres" [
+	rspec/compiler: 'clang
+	rc: siskin/locate-resource-compiler rspec
+	rspec/compiler: 'gcc
+	any [
+		all [rc/1 = 'llvm-rc  'file = exists? rc/2]
+		all [rc/1 = 'windres  file? rc/2]
+		ajoin ["got " mold rc]
+	]
+]
+
 summary

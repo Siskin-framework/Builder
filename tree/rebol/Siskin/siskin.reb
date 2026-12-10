@@ -1856,19 +1856,17 @@ build: function/with [
 
 	;- compile resource file if needed
 	if file? spec/resource [
-		unless all [
-			target: resource-object spec
-			windres: any [
-				all [spec/compiler = 'clang  locate-tool/required 'llvm-windres spec/arch]
-				locate-tool 'windres spec/arch
-			]
-			eval-cmd/vvv form-windres-cmd spec windres target
+		rc: locate-resource-compiler spec
+		target: resource-object spec rc/1
+		unless no-eval? [attempt [delete target]]
+		eval-cmd/vvv form-resource-cmd spec rc/1 rc/2 target
+		either any [no-eval?  exists? target][
 			store-object spec/objects/objects.txt target
 		][
-			sys/log/error ["Resource file not compiled:" as-red resource-object]
+			print-error ["Resource file not compiled:" as-red to-local-file spec/resource]
 		]
 	]
-
+	
 	archive-only?: find spec/lflags "-archive-only"
 
 	;- linking ...
@@ -3859,21 +3857,47 @@ write-sh-pre-build: function [
 	file
 ]
 
-resource-object: func [
-	"Returns the object file a resource compiles to"
+locate-resource-compiler: func [
+	"Returns [kind tool] of the resource compiler to use"
 	spec [map!]
+	/local tool
 ][
-	join spec/objects join second split-path spec/resource %.o
+	reduce either/only all [
+		find [clang clang-cl] spec/compiler
+		tool: locate-tool/required 'llvm-rc spec/arch
+	][
+		'llvm-rc tool
+	][
+		'windres locate-tool 'windres spec/arch
+	]
 ]
 
-form-windres-cmd: func [
-	"Forms the windres command which compiles the spec's resource"
-	spec    [map!]
-	windres [file!]
-	target  [file!]
+resource-object: func [
+	"Returns the file a resource compiles to"
+	spec [map!]
+	kind [word!]
 ][
 	rejoin [
-		to-local-file windres #" "
+		spec/objects
+		second split-path spec/resource
+		either kind = 'llvm-rc [%.res][%.o]
+	]
+]
+
+form-resource-cmd: func [
+	"Forms the command which compiles the spec's resource"
+	spec   [map!]
+	kind   [word!]
+	tool   [file!]
+	target [file!]
+][
+	ajoin either/only kind = 'llvm-rc [
+		to-local-file tool #" "
+		any [spec/rflags ""] #" "
+		"/FO " to-local-file target #" "
+		to-local-file spec/resource
+	][
+		to-local-file tool #" "
 		any [spec/rflags ""] #" "
 		to-local-file spec/resource
 		" -O coff -o " to-local-file target
