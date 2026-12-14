@@ -29,6 +29,7 @@ TOOLSET-VERSION:
 STACK-SIZE:
 ADDITIONAL_OPTIONS:
 ADDITIONAL_OPTIONS_DEBUG:
+TARGET-PROPS:
 C-SETTINGS:
 C-SETTINGS-DEBUG:
 OPTIMIZATION:
@@ -104,6 +105,24 @@ form-path: func [
 
 form-define: func ["Forms a define for PreprocessorDefinitions" def][
 	escape-msbuild form def
+]
+
+target-props: func [
+	"Returns the project base name and MSBuild target properties for a product name"
+	name [file!]
+	type [string!] "ConfigurationType"
+	/local ext base
+][
+	either all [
+		type = "DynamicLibrary"
+		ext: suffix? name
+	][
+		base: copy/part name find/last name ext
+		reduce [base ajoin [
+			"^/^-<TargetName>" escape-msbuild form base "</TargetName>"
+			"^/^-<TargetExt>"  escape-msbuild form ext  "</TargetExt>"
+		]]
+	][	reduce [name ""] ]
 ]
 
 release-only-option?: func [
@@ -437,6 +456,16 @@ make-project: func[
 		]
 		spec/compiler: 'cl
 		spec/name: name
+
+		;-- collect CONFIGURATION-TYPE                                              
+		CONFIGURATION-TYPE: either any [
+			find spec/lflags "-shared "
+		][
+			either find spec/lflags "-archive-only " ["StaticLibrary"]["DynamicLibrary"]
+		][
+			"Application"
+		]	
+		set [name TARGET-PROPS] target-props name CONFIGURATION-TYPE
 	]
 	siskin/add-env "NEST_SPEC" save dir-vs/(join name %.reb) spec 
 
@@ -541,15 +570,6 @@ make-project: func[
 		append append output form-path inc #";"
 	]
 	INCLUDE-PATH: copy output
-
-	;-- collect CONFIGURATION-TYPE                                              
-	CONFIGURATION-TYPE: either any [
-		find spec/lflags "-shared "
-	][
-		either find spec/lflags "-archive-only " ["StaticLibrary"]["DynamicLibrary"]
-	][
-		"Application"
-	]
 
 	;-- and...
 	PRE-BUILD-EVENT: form-pre-post-build spec/pre-build first split-path dir-vs
@@ -683,13 +703,13 @@ vcxproj: {<?xml version="1.0" encoding="utf-8"?>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|#PLATFORM#'">
 	<IncludePath>#INCLUDE-PATH#$(IncludePath)</IncludePath>
 	<LibraryPath>#LIBRARY-PATH#$(LibraryPath);$(SolutionDir)$(Configuration)-$(Platform)\</LibraryPath>
-	<SourcePath>$(SourcePath)</SourcePath>
+	<SourcePath>$(SourcePath)</SourcePath>#TARGET-PROPS#
 	<LinkIncremental>true</LinkIncremental>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|#PLATFORM#'">
 	<IncludePath>#INCLUDE-PATH#;$(IncludePath)</IncludePath>
 	<LibraryPath>#LIBRARY-PATH#$(LibraryPath);$(SolutionDir)$(Configuration)-$(Platform)\</LibraryPath>
-	<SourcePath>$(SourcePath)</SourcePath>
+	<SourcePath>$(SourcePath)</SourcePath>#TARGET-PROPS#
   </PropertyGroup>
 
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|#PLATFORM#'">

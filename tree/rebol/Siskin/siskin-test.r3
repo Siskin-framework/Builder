@@ -1153,5 +1153,15 @@ group "Product file names"
 --test-- "xcode: executable unchanged" [
 	is? mold xcode/product-file %agg "-O2 " {[%agg "compiled.mach-o.executable" mh_execute]}
 ]
+--test-- "msvc: dll keeps own suffix" [
+	is? mold msvc/target-props %agg-windows-x64.rebx "DynamicLibrary"
+		mold reduce [%agg-windows-x64 "^/^-<TargetName>agg-windows-x64</TargetName>^/^-<TargetExt>.rebx</TargetExt>"]
+]
+--test-- "msvc: dll without suffix untouched" [
+	is? mold msvc/target-props %agg "DynamicLibrary" mold [%agg ""]
+]
+--test-- "msvc: application with dots untouched" [
+	is? mold msvc/target-props %r3-3.19.0 "Application" mold [%r3-3.19.0 ""]
+]
 
 summary
