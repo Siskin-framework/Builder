@@ -28,8 +28,11 @@ MSVC-PATH:
 TOOLSET-VERSION:
 STACK-SIZE:
 ADDITIONAL_OPTIONS:
+ADDITIONAL_OPTIONS_DEBUG:
 C-SETTINGS:
+C-SETTINGS-DEBUG:
 OPTIMIZATION:
+DEBUG-FORMAT:
 none
 
 
@@ -103,6 +106,28 @@ form-define: func ["Forms a define for PreprocessorDefinitions" def][
 	escape-msbuild form def
 ]
 
+release-only-option?: func [
+	"Returns true for a native cl/link option not usable in Debug (breaks Edit and Continue/Hot Reload)"
+	opt [string!]
+][
+	parse/case opt [
+		  "/O" to end             ;; cl optimizations (/O1, /O2, /Ox, /Ob2..) and link /OPT:REF, /OPT:ICF
+		| "/GL" end               ;; whole program optimization
+		| "/LTCG" to end          ;; link-time code generation
+		| "/INCREMENTAL:NO" end
+		| "/DEBUG:NONE" end
+	]
+]
+
+form-additional-options: func [
+	"Forms AdditionalOptions ClCompile metadata (none when no options)"
+	opts [string!]
+][
+	unless empty? opts [
+		ajoin ["^/^-  <AdditionalOptions>" escape-msbuild opts "%(AdditionalOptions)</AdditionalOptions>"]
+	]
+]
+
 ;; GCC/Clang -std values -> MSBuild LanguageStandard (MSVC's minimum is C++14)
 cpp-standards: #[
 	"c++98" "stdcpp14"  "c++03" "stdcpp14"  "c++0x" "stdcpp14"  "c++11" "stdcpp14"
@@ -116,10 +141,11 @@ cpp-standards: #[
 form-cpp-settings: func [
 	"Converts cppflags to ClCompile item metadata (used only for C++ files)"
 	flags [string! none!]
-	/local std opts v
+	/local std opts rel v
 ][
 	std: none
 	opts: copy ""
+	rel:  copy "" ;; optimizations (used only in Release)
 	foreach f siskin/split-flags flags [
 		case [
 			parse f [["-std=" | "/std:"] copy v to end][
@@ -128,7 +154,9 @@ form-cpp-settings: func [
 					siskin/print-warn ["Unsupported C++ standard for MSVC:" f]
 				]
 			]
-			#"/" = first f [append append opts f SP] ;; native cl option
+			#"/" = first f [ ;; native cl option
+				append append either release-only-option? f [rel][opts] f SP
+			]
 			'else [siskin/print-warn ["Ignoring cppflag on MSVC:" f]]
 		]
 	]
@@ -136,6 +164,12 @@ form-cpp-settings: func [
 		if std [ajoin ["<LanguageStandard>" std "</LanguageStandard>"]]
 		unless empty? opts [
 			ajoin ["<AdditionalOptions>" escape-msbuild opts "%(AdditionalOptions)</AdditionalOptions>"]
+		]
+		unless empty? rel [
+			ajoin [
+				{<AdditionalOptions Condition="'$(Configuration)'=='Release'">}
+				escape-msbuild rel "%(AdditionalOptions)</AdditionalOptions>"
+			]
 		]
 	]
 ]
@@ -148,13 +182,14 @@ c-standards: #[
 ]
 
 form-c-settings: func [
-	"Converts cflags to ClCompile settings; returns [settings release-optimization]"
+	"Converts cflags to ClCompile settings; returns [release-settings release-optimization debug-settings]"
 	flags [string! none!]
-	/local std opt opts v
+	/local std opt opts dbg v
 ][
 	std: none
 	opt: "Full"
 	opts: copy ""
+	dbg:  copy "" ;; native options without optimizations (for Debug)
 	foreach f siskin/split-flags flags [
 		case [
 			parse f [["-std=" | "/std:"] copy v to end][
@@ -174,18 +209,18 @@ form-c-settings: func [
 				]
 			]
 			find ["-m32" "-m64"] f [] ;; handled by `arch`
-			#"/" = first f [append append opts f SP] ;; native cl option
+			#"/" = first f [ ;; native cl option
+				append append opts f SP
+				unless release-only-option? f [append append dbg f SP]
+			]
 			'else [siskin/print-warn ["Ignoring cflag on MSVC:" f]]
 		]
 	]
+	if std [std: ajoin ["^/^-  <LanguageStandard_C>" std "</LanguageStandard_C>"]]
 	reduce [
-		ajoin [
-			if std [ajoin ["^/^-  <LanguageStandard_C>" std "</LanguageStandard_C>"]]
-			unless empty? opts [
-				ajoin ["^/^-  <AdditionalOptions>" escape-msbuild opts "%(AdditionalOptions)</AdditionalOptions>"]
-			]
-		]
+		ajoin [std form-additional-options opts]
 		opt
+		ajoin [std form-additional-options dbg]
 	]
 ]
 
@@ -193,22 +228,27 @@ form-c-settings: func [
 handled-link-flags: ["-mwindows" "-mconsole" "-shared" "-archive-only" "-s" "-strip-all"]
 
 form-link-settings: func [
-	"Converts lflags to MSVC linker settings; returns [options libraries library-dirs]"
+	"Converts lflags to MSVC linker settings; returns [release-options libraries library-dirs debug-options]"
 	lflags [string! none!]
 	cflags [string! none!] "Compile flags (also present in lflags) are skipped"
-	/local opts libs dirs cfs v
+	/local opts dbg libs dirs cfs v add
 ][
 	opts: copy ""
+	dbg:  copy "" ;; options without optimizations (for Debug)
 	libs: copy []
 	dirs: copy []
+	add: func [o][
+		append append opts o SP
+		unless release-only-option? o [append append dbg o SP]
+	]
 	cfs: siskin/split-flags cflags
 	foreach f siskin/split-flags lflags [
 		case [
 			any [find handled-link-flags f  find cfs f] [] ;; nothing to do
-			#"/" = first f [append append opts f SP]       ;; native link option
+			#"/" = first f [add f]                         ;; native link option
 			parse f ["-Wl," copy v to end][
 				foreach a split v #"," [
-					either #"/" = first a [append append opts a SP][
+					either #"/" = first a [add a][
 						siskin/print-warn ["Ignoring linker option on MSVC:" a]
 					]
 				]
@@ -223,7 +263,7 @@ form-link-settings: func [
 			'else [siskin/print-warn ["Ignoring lflag on MSVC:" f]]
 		]
 	]
-	reduce [escape-msbuild opts libs dirs]
+	reduce [escape-msbuild opts libs dirs escape-msbuild dbg]
 ]
 
 form-cl-item: func [
@@ -377,9 +417,11 @@ make-project: func[
 	]
 
 	STACK-SIZE: any [spec/stack-size ""]
-	ADDITIONAL_OPTIONS: clear ""
-	if all [not debug? spec/strip] [append ADDITIONAL_OPTIONS "/DEBUG:NONE "]
-	if debug? [append ADDITIONAL_OPTIONS "/VERBOSE:LIB "]
+	;; Release and Debug configurations are both in the project, so their options must differ
+	ADDITIONAL_OPTIONS:       copy ""
+	ADDITIONAL_OPTIONS_DEBUG: copy ""
+	if spec/strip [append ADDITIONAL_OPTIONS "/DEBUG:NONE "]
+	if debug? [append ADDITIONAL_OPTIONS_DEBUG "/VERBOSE:LIB "]
 	
 	try [
 		; this part is a little bit hackish!
@@ -415,7 +457,8 @@ make-project: func[
 
 	;-- collect ADDITIONAL-DEPENDENCIES                                         
 	link: form-link-settings spec/lflags spec/cflags
-	append ADDITIONAL_OPTIONS link/1
+	append ADDITIONAL_OPTIONS       link/1
+	append ADDITIONAL_OPTIONS_DEBUG link/4
 	lib-paths: copy link/3
 	clear output
 	foreach lib join spec/libraries spec/shared [
@@ -477,8 +520,10 @@ make-project: func[
 	]
 	PROJECT-FILES: copy output
 
-	;-- collect C-SETTINGS and OPTIMIZATION
-	set [C-SETTINGS OPTIMIZATION] form-c-settings spec/cflags
+	;-- collect C-SETTINGS, OPTIMIZATION and C-SETTINGS-DEBUG
+	set [C-SETTINGS OPTIMIZATION C-SETTINGS-DEBUG] form-c-settings spec/cflags
+	;; Edit and Continue (needed by Hot Reload) is available only for x86 and x64
+	DEBUG-FORMAT: either spec/arch = 'arm64 ["ProgramDatabase"]["EditAndContinue"]
 
 	;-- collect PROJECT-DEFINES                                                 
 	clear output
@@ -639,6 +684,7 @@ vcxproj: {<?xml version="1.0" encoding="utf-8"?>
 	<IncludePath>#INCLUDE-PATH#$(IncludePath)</IncludePath>
 	<LibraryPath>#LIBRARY-PATH#$(LibraryPath);$(SolutionDir)$(Configuration)-$(Platform)\</LibraryPath>
 	<SourcePath>$(SourcePath)</SourcePath>
+	<LinkIncremental>true</LinkIncremental>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|#PLATFORM#'">
 	<IncludePath>#INCLUDE-PATH#;$(IncludePath)</IncludePath>
@@ -650,17 +696,17 @@ vcxproj: {<?xml version="1.0" encoding="utf-8"?>
 	<ClCompile>
 	  <WarningLevel>Level3</WarningLevel>
 	  <Optimization>Disabled</Optimization>
-	  <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+	  <DebugInformationFormat>#DEBUG-FORMAT#</DebugInformationFormat>
 	  <SDLCheck>true</SDLCheck>
 	  <MultiProcessorCompilation>true</MultiProcessorCompilation>
-	  <PreprocessorDefinitions>#PROJECT-DEFINES#%(PreprocessorDefinitions)</PreprocessorDefinitions>#C-SETTINGS#
+	  <PreprocessorDefinitions>#PROJECT-DEFINES#%(PreprocessorDefinitions)</PreprocessorDefinitions>#C-SETTINGS-DEBUG#
 	</ClCompile>
 	<Link>
 	  <GenerateDebugInformation>true</GenerateDebugInformation>
 	  <AdditionalDependencies>#ADDITIONAL-DEPENDENCIES#%(AdditionalDependencies)</AdditionalDependencies>
 	  <SubSystem>#SUBSYSTEM#</SubSystem>
 	  <StackReserveSize>#STACK-SIZE#</StackReserveSize>
-	  <AdditionalOptions>#ADDITIONAL_OPTIONS# %(AdditionalOptions)</AdditionalOptions>
+	  <AdditionalOptions>#ADDITIONAL_OPTIONS_DEBUG# %(AdditionalOptions)</AdditionalOptions>
 	</Link>
 	<PreBuildEvent>#PRE-BUILD-EVENT#</PreBuildEvent>
 	<PostBuildEvent>#POST-BUILD-EVENT#</PostBuildEvent>

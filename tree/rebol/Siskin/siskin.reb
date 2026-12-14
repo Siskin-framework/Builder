@@ -670,6 +670,7 @@ parse-nest: closure/with [
 		  quote name:       set val:  any-string!      ( dest/name: to string! val )
 		| quote tools:      set val:  any-string!      ( tools: expand-env val ) ; stored in nest-context!
 		| quote git:        set val: [url! | block!]   ( append dest/gits val )
+		  opt [set val: [refinement! | tuple!] (append dest/gits val)] ;optional branch
 		| quote github:     set val: [path! | file! | ref!] (
 			if ref? val [val: join %Siskin-framework/ val]
 			append dest/gits either all [git-ssh? not CI? ][

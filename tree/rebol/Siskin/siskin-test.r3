@@ -564,9 +564,12 @@ group "MSVC cppflags"
 group "MSVC cflags"
 ;;=============================================================================
 
---test-- "msvc: no cflags" [is? msvc/form-c-settings none ["" "Full"]]
+--test-- "msvc: no cflags" [is? msvc/form-c-settings none ["" "Full" ""]]
 --test-- "msvc: -std=c11" [
-	is? msvc/form-c-settings "-std=c11 " ["^/^-  <LanguageStandard_C>stdc11</LanguageStandard_C>" "Full"]
+	is? msvc/form-c-settings "-std=c11 " [
+		"^/^-  <LanguageStandard_C>stdc11</LanguageStandard_C>" "Full"
+		"^/^-  <LanguageStandard_C>stdc11</LanguageStandard_C>"
+	]
 ]
 --test-- "msvc: -std=gnu17" [
 	is? first msvc/form-c-settings "-std=gnu17 " "^/^-  <LanguageStandard_C>stdc17</LanguageStandard_C>"
@@ -577,22 +580,37 @@ group "MSVC cflags"
 --test-- "msvc: -O0"    [is? second msvc/form-c-settings "-O0 "    "Disabled"]
 --test-- "msvc: last -O wins" [is? second msvc/form-c-settings "-O3 -Os " "MinSpace"]
 --test-- "msvc: arch and gcc-only flags ignored" [
-	is? msvc/form-c-settings "-m64 -fno-strict-aliasing -Wall " ["" "Full"]
+	is? msvc/form-c-settings "-m64 -fno-strict-aliasing -Wall " ["" "Full" ""]
 ]
 --test-- "msvc: native cl options kept" [
 	is? first msvc/form-c-settings "/utf-8 /W4 " "^/^-  <AdditionalOptions>/utf-8 /W4 %(AdditionalOptions)</AdditionalOptions>"
 ]
+--test-- "msvc: native cl options kept in Debug" [
+	is? third msvc/form-c-settings "/utf-8 /W4 " "^/^-  <AdditionalOptions>/utf-8 /W4 %(AdditionalOptions)</AdditionalOptions>"
+]
+--test-- "msvc: native optimizations only in Release" [
+	set [cs: opt: dcs:] msvc/form-c-settings "/O2 /GL /W4 "
+	all [
+		true = has? cs ">/O2 /GL /W4 %(AdditionalOptions)"
+		true = is? dcs "^/^-  <AdditionalOptions>/W4 %(AdditionalOptions)</AdditionalOptions>"
+	]
+]
+--test-- "msvc: only optimizations gives no Debug options" [is? third msvc/form-c-settings "/O2 " ""]
 --test-- "msvc: template uses the settings" [
 	all [
-		true = is? count-of msvc/vcxproj "#C-SETTINGS#" 2
+		true = is? count-of msvc/vcxproj "#C-SETTINGS#" 1
+		true = is? count-of msvc/vcxproj "#C-SETTINGS-DEBUG#" 1
 		true = is? count-of msvc/vcxproj "<Optimization>#OPTIMIZATION#</Optimization>" 1
 	]
 ]
 --test-- "msvc: settings rendered in both configurations" [
-	set [cs: opt:] msvc/form-c-settings "-Os /utf-8 "
-	out: reword/escape msvc/vcxproj make map! reduce ['C-SETTINGS cs 'OPTIMIZATION opt] [#"#" #"#"]
+	set [cs: opt: dcs:] msvc/form-c-settings "-Os /utf-8 /O1 "
+	out: reword/escape msvc/vcxproj make map! reduce [
+		'C-SETTINGS cs 'OPTIMIZATION opt 'C-SETTINGS-DEBUG dcs
+	] [#"#" #"#"]
 	all [
-		true = is? count-of out "<AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>" 2
+		true = is? count-of out "<AdditionalOptions>/utf-8 /O1 %(AdditionalOptions)</AdditionalOptions>" 1  ;; Release
+		true = is? count-of out "<AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>" 1      ;; Debug
 		true = has? out "<Optimization>MinSpace</Optimization>"
 		true = has? out "<Optimization>Disabled</Optimization>"   ;; Debug stays unoptimized
 	]
@@ -602,9 +620,9 @@ group "MSVC cflags"
 group "MSVC lflags"
 ;;=============================================================================
 
---test-- "msvc: no lflags" [is? mold msvc/form-link-settings none none {["" [] []]}]
+--test-- "msvc: no lflags" [is? mold msvc/form-link-settings none none {["" [] [] ""]}]
 --test-- "msvc: handled and compile flags skipped" [
-	is? mold msvc/form-link-settings "-mwindows -shared -Os -m64 " "-Os -m64 " {["" [] []]}
+	is? mold msvc/form-link-settings "-mwindows -shared -Os -m64 " "-Os -m64 " {["" [] [] ""]}
 ]
 --test-- "msvc: native link options kept" [
 	is? first msvc/form-link-settings "/LTCG /NODEFAULTLIB:libcmt " none "/LTCG /NODEFAULTLIB:libcmt "
@@ -619,13 +637,19 @@ group "MSVC lflags"
 	is? third msvc/form-link-settings "-Llib/x64 " none [%lib/x64]
 ]
 --test-- "msvc: -L is not taken as -l" [
-	is? mold msvc/form-link-settings "-Lx -ly " none {["" ["y.lib"] [%x]]}
+	is? mold msvc/form-link-settings "-Lx -ly " none {["" ["y.lib"] [%x] ""]}
 ]
 --test-- "msvc: unknown lflags ignored" [
-	is? mold msvc/form-link-settings "-rdynamic -pthread " none {["" [] []]}
+	is? mold msvc/form-link-settings "-rdynamic -pthread " none {["" [] [] ""]}
 ]
 --test-- "msvc: link options escaped" [
 	is? first msvc/form-link-settings "/DEF:a;b.def " none "/DEF:a%3Bb.def "
+]
+--test-- "msvc: link optimizations not in Debug" [
+	is? fourth msvc/form-link-settings "/LTCG /NODEFAULTLIB:libcmt -Wl,/OPT:REF,/OPT:ICF /DEBUG:NONE " none "/NODEFAULTLIB:libcmt "
+]
+--test-- "msvc: Debug link options escaped" [
+	is? fourth msvc/form-link-settings "/DEF:a;b.def " none "/DEF:a%3Bb.def "
 ]
 
 ;;=============================================================================
@@ -1075,6 +1099,37 @@ rspec: make map! reduce ['objects %/c/tmp/obj/ 'resource %make/r3.rc 'rflags "" 
 		all [rc/1 = 'llvm-rc  'file = exists? rc/2]
 		all [rc/1 = 'windres  file? rc/2]
 		ajoin ["got " mold rc]
+	]
+]
+
+;;=============================================================================
+group "MSVC: no optimizations in Debug"
+;;=============================================================================
+
+--test-- "msvc: release-only options" [
+	all [
+		msvc/release-only-option? "/O2"
+		msvc/release-only-option? "/GL"
+		msvc/release-only-option? "/OPT:REF"
+		msvc/release-only-option? "/LTCG"
+		msvc/release-only-option? "/DEBUG:NONE"
+		not msvc/release-only-option? "/openmp"
+		not msvc/release-only-option? "/W4"
+	]
+]
+--test-- "msvc: C++ optimizations only in Release" [
+	cpp: msvc/form-cpp-settings "/O2 /EHsc"
+	all [
+		true = has? cpp "<AdditionalOptions>/EHsc %(AdditionalOptions)</AdditionalOptions>"
+		true = has? cpp {<AdditionalOptions Condition="'$(Configuration)'=='Release'">/O2 %(AdditionalOptions)</AdditionalOptions>}
+	]
+]
+--test-- "msvc: Debug template uses debug settings" [
+	all [
+		true = has? msvc/vcxproj "<DebugInformationFormat>#DEBUG-FORMAT#</DebugInformationFormat>"
+		true = has? msvc/vcxproj "#C-SETTINGS-DEBUG#"
+		true = has? msvc/vcxproj "<AdditionalOptions>#ADDITIONAL_OPTIONS_DEBUG# %(AdditionalOptions)"
+		true = has? msvc/vcxproj "<LinkIncremental>true</LinkIncremental>"
 	]
 ]
 
