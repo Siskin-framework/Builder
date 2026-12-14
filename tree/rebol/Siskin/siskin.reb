@@ -3358,6 +3358,13 @@ replace-extension: func[file ext][
 	add-extension file ext
 	file
 ]
+add-default-extension: func [
+	"Appends the extension only when the file has none"
+	file [file!] ext [file!]
+][
+	unless suffix? file [append file ext]
+	file
+]
 
 get-file-with-extensions: func[
 	file [file!]

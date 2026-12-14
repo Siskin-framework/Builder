@@ -98,6 +98,26 @@ form-item: func ["Forms a value as a pbxproj build setting item" val][
 ]
 form-define: func ["Forms a define as a pbxproj build setting item" def][form-item def]
 
+product-file: func [
+	;; Returns the product file name, its Xcode file type and Mach-O type
+	name   [file!]
+	lflags [string!]
+	/local product
+][
+	product: copy name
+	case [
+		find lflags "-shared " [
+			reduce [siskin/add-default-extension product %.dylib "compiled.mach-o.dylib" 'mh_dylib]
+		]
+		find lflags "-archive-only " [
+			siskin/replace-extension product %.a
+			unless find/match product "lib" [insert product "lib"]
+			reduce [product "compiled.mach-o.objfile" 'staticlib]
+		]
+		'else [reduce [product "compiled.mach-o.executable" 'mh_execute]]
+	]
+]
+
 form-items: func ["Forms values as pbxproj build setting array items" values [block!]][
 	ajoin collect [foreach v values [keep ajoin [TAB4 #"^-" form-item v ",^/"]]]
 ]
@@ -210,8 +230,6 @@ make-project: func[
 
 	siskin/add-env "NEST_SPEC" save dir-out/(join name %.reb) spec 
 
-	product: copy name
-
 	;-- compose .pbxproj file
 	if siskin/debug? [?? spec]
 
@@ -240,25 +258,7 @@ make-project: func[
 	]
 	unless string? ARCH [ARCH: ajoin [#"(" ARCH #")"]]
 
-	MACH_O_TYPE: any [
-		all [
-			find spec/lflags "-shared "
-			product-type: "compiled.mach-o.dylib"
-			siskin/replace-extension product %.dylib
-			'mh_dylib
-		]
-		all [
-			find spec/lflags "-archive-only "
-			product-type: "compiled.mach-o.objfile"
-			siskin/replace-extension product %.a
-			unless find/match product "lib" [insert product "lib"]
-			'staticlib
-		]
-		all [
-			product-type: "compiled.mach-o.executable"
-			'mh_execute
-		]
-	]
+	set [product product-type MACH_O_TYPE] product-file name spec/lflags
 
 	FRAMEWORK_SEARCH_PATHS: clear ""
 	HEADER_SEARCH_PATHS: clear ""

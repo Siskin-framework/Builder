@@ -1133,4 +1133,25 @@ group "MSVC: no optimizations in Debug"
 	]
 ]
 
+;;=============================================================================
+group "Product file names"
+;;=============================================================================
+
+--test-- "add-default-extension adds when none"   [is? siskin/add-default-extension %agg %.dll %agg.dll]
+--test-- "add-default-extension keeps own suffix" [is? siskin/add-default-extension %agg.rebx %.dll %agg.rebx]
+--test-- "add-default-extension ignores dir dots" [is? siskin/add-default-extension %"a.b/c" %.dll %"a.b/c.dll"]
+
+--test-- "xcode: shared gets .dylib" [
+	is? mold xcode/product-file %agg "-shared " {[%agg.dylib "compiled.mach-o.dylib" mh_dylib]}
+]
+--test-- "xcode: shared keeps .rebx" [
+	is? mold xcode/product-file %agg-macos.rebx "-shared " {[%agg-macos.rebx "compiled.mach-o.dylib" mh_dylib]}
+]
+--test-- "xcode: archive" [
+	is? mold xcode/product-file %agg "-archive-only " {[%libagg.a "compiled.mach-o.objfile" staticlib]}
+]
+--test-- "xcode: executable unchanged" [
+	is? mold xcode/product-file %agg "-O2 " {[%agg "compiled.mach-o.executable" mh_execute]}
+]
+
 summary
