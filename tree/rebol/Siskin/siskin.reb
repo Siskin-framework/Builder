@@ -2566,7 +2566,6 @@ finalize-build: closure/with [spec [map!] file [file! none!] /no-fail][
 			]
 		]
 		if file? out-file-override [
-			prepare-dir @Moving first split-path out-file-override
 			out-file: move-file out-file out-file-override
 		]
 		if gzip? [
@@ -3726,6 +3725,7 @@ fix-install-name: function/with [
 move-file: function/with [src [file!] dst [file!]][
 	dst: move-target src dst
 	unless no-eval? [
+		prepare-dir @Moving first split-path dst
 		print-info ["Moving" as-green src 'to as-green dst]
 		delete dst
 		;; rename may fail when used across volumes (e.g. under WSL)!

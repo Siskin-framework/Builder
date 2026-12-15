@@ -1164,4 +1164,30 @@ group "Product file names"
 	is? mold msvc/target-props %r3-3.19.0 "Application" mold [%r3-3.19.0 ""]
 ]
 
+;;=============================================================================
+group "Moving the product (--output)"
+;;=============================================================================
+
+move-dir: join base %tmp-siskin-move/
+move-test: func [
+	"Moves a test file; true when it ends up at the expected place"
+	dst [file!] expected [file!] /local src res
+][
+	if exists? move-dir [delete-dir move-dir]
+	make-dir move-dir
+	write src: move-dir/agg.rebx "x"
+	res: siskin/move-file src join move-dir dst
+	expected: join move-dir expected
+	all [
+		true = is? res expected
+		true = is? exists? expected 'file
+		true = is? exists? src none
+	]
+]
+--test-- "move-file creates a missing dir"         [move-test %build/       %build/agg.rebx]
+--test-- "move-file creates missing nested dirs"   [move-test %a/b/         %a/b/agg.rebx]
+--test-- "move-file creates a dir of a named file" [move-test %out/new.rebx %out/new.rebx]
+--test-- "move-file without a slash is a file"     [move-test %new          %new]
+try [delete-dir move-dir]
+
 summary
