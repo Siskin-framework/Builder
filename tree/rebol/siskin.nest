@@ -24,6 +24,7 @@ make-siskin: [
 	:include-codec-ico
 	:include-codec-zip
 	:include-prot-https
+	:include-quick-test
 	:common
 	:common-host
 
