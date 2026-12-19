@@ -292,7 +292,7 @@ do-args: closure/with [
 		print-debug ["Executing script:" as-red to-local-file script]
 		print-debug ["..with arguments:" as-red mold args]
 		system/options/quiet: true
-		try/with [ do/args script args ][
+		try/with [ run-script script args ][
 			print-error system/state/last-error
 			quit/return 1 ;@@ TODO: choose which error number to use
 		]
@@ -2875,6 +2875,41 @@ take-script-args: function [
 		args: append val args ;; keep any extra argv as strings
 	]
 	reduce [script args]
+]
+
+run-script: function [
+	"Evaluates a script like Rebol's own top-level script (its QUIT ends the process with its code)"
+	script [file!]
+	args   [block! none!]
+][
+	;; Not DO, because it catches QUIT: `quit/return 1` would end as exit code 0
+	;; (see the evaluation of the script argument in sys-start.reb).
+	set [dir: file:] split-path script
+	change-dir dir
+	code: load/header/as file 'unbound
+	hdr: first code
+	system/script: make system/standard/script compose/only [
+		title:  (select hdr 'title)
+		header: (hdr)
+		parent: none
+		path:   (what-dir)
+		args:   (args)
+	]
+	switch/default select hdr 'type [
+		module [
+			code: reduce [first+ code code]
+			if object? tmp: sys/do-needs/no-user first code [append code tmp]
+			lib/import (make module! code)
+		]
+		private [
+			code: reduce [first+ code code]
+			if object? tmp: sys/do-needs/no-user first code [append code tmp]
+			make module! code
+		]
+	][
+		sys/do-needs first+ code
+		do intern code
+	]
 ]
 
 on-error-quit: func[err][

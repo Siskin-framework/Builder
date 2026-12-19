@@ -522,6 +522,63 @@ sa: func [args][mold siskin/take-script-args args]
 	is? first siskin/take-script-args ["--script" "x.r3"] join system/options/path %x.r3
 ]
 
+
+;;=============================================================================
+group "--script exit code"
+;;=============================================================================
+
+;; Each test runs `--script` in a new process, so its exit code can be checked.
+script-dir: clean-path make-dir %tmp-siskin-script/
+script-out: copy ""
+script-err: copy ""
+siskin-script: func [
+	"Runs `--script` with the test script body in a new process; returns its exit code"
+	body [string!]
+	/args a [string!] "Command line args after the script"
+	/local test launch cmd
+][
+	write test: join script-dir %test.r3 body
+	cmd: either 'Siskin = system/product [
+		ajoin [to-local-file system/options/boot " --script " to-local-file test]
+	][
+		;; plain Rebol: the launcher is the top-level script and starts Siskin like the exe does
+		write launch: join script-dir %launch.r3 ajoin [
+			"Rebol []^/"
+			"import " mold clean-path %prebol.reb "^/"
+			"import " mold clean-path %siskin-msvc.reb "^/"
+			"import " mold clean-path %siskin-xcode.reb "^/"
+			"import " mold clean-path %siskin-make.reb "^/"
+			"import " mold clean-path %siskin.reb "^/"
+			"system/modules/siskin/do-args^/quit^/"
+		]
+		ajoin [to-local-file system/options/boot SP to-local-file launch " --script " to-local-file test]
+	]
+	if args [append append cmd SP a]
+	clear script-out
+	clear script-err
+	call/shell/output/error/input cmd script-out script-err none
+]
+--test-- "--script: quit/return code is the exit code" [is? siskin-script {Rebol [] quit/return 3} 3]
+--test-- "--script: quit from a function"              [is? siskin-script {Rebol [] f: does [quit/return 5] f} 5]
+--test-- "--script: quit in a private script" [is? siskin-script {Rebol [type: private] quit/return 4} 4]
+--test-- "--script: normal end is 0" [
+	all [
+		true = is? siskin-script {Rebol [] print "done"} 0
+		true = has? script-out "done"
+	]
+]
+--test-- "--script: an error is 1" [is? siskin-script {Rebol [] 1 / 0} 1]
+--test-- "--script: args reach the script" [
+	is? siskin-script/args {Rebol [] quit/return either system/script/args = ["x" "y"] [0][2]} "x y" 0
+]
+--test-- "--script: header in system/script" [
+	is? siskin-script {Rebol [title: "T"] quit/return either system/script/title = "T" [0][2]} 0
+]
+--test-- "--script: runs in the script's dir" [
+	is? siskin-script {Rebol [] quit/return either exists? %test.r3 [0][2]} 0
+]
+try [delete-dir script-dir]
+
 ;;=============================================================================
 group "eval-code"
 ;;=============================================================================
